@@ -1,0 +1,173 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --font-hind-siliguri: "Hind Siliguri", sans-serif;
+  --font-noto-bengali: "Noto Sans Bengali", sans-serif;
+  --font-noto-serif-bengali: "Noto Serif Bengali", serif;
+  --font-inter: "Inter", sans-serif;
+  --bg-primary: #FFFDF7;
+  --bg-secondary: #F5F0E6;
+  --bg-card: #FFFFFF;
+  --text-primary: #26352F;
+  --text-secondary: #4A5D55;
+  --border-subtle: rgba(0, 106, 78, 0.14);
+  --victory-red: #E11D32;
+  --flag-green: #006A4E;
+  --deep-green: #003B2D;
+  --dark-bg: #071A15;
+  --warm-white: #FFFDF7;
+  --soft-cream: #F5F0E6;
+  --muted-gold: #D6AD60;
+}
+
+.dark {
+  --bg-primary: #071A15;
+  --bg-secondary: #0B241D;
+  --bg-card: #0E2B23;
+  --text-primary: #FFFDF7;
+  --text-secondary: #B9CCC4;
+  --border-subtle: rgba(214, 173, 96, 0.18);
+}
+
+@theme inline {
+  --color-victory-red: #E11D32;
+  --color-flag-green: #006A4E;
+  --color-deep-green: #003B2D;
+  --color-dark-bg: #071A15;
+  --color-warm-white: #FFFDF7;
+  --color-soft-cream: #F5F0E6;
+  --color-muted-gold: #D6AD60;
+  --color-neutral-text: #26352F;
+  --font-bengali: var(--font-hind-siliguri), var(--font-noto-bengali), sans-serif;
+  --font-bengali-display: var(--font-noto-serif-bengali), var(--font-hind-siliguri), serif;
+  --font-sans: var(--font-inter), var(--font-hind-siliguri), sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-hind-siliguri), var(--font-noto-bengali), var(--font-inter), sans-serif;
+  overflow-x: hidden;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.font-display-bn {
+  font-family: var(--font-noto-serif-bengali), var(--font-hind-siliguri), serif;
+}
+
+.font-sans-en {
+  font-family: var(--font-inter), sans-serif;
+}
+
+/* Subtle light sweep for hero headline */
+@keyframes lightSweep {
+  0% {
+    background-position: -200% center;
+  }
+  100% {
+    background-position: 200% center;
+  }
+}
+
+.animate-light-sweep {
+  background: linear-gradient(
+    110deg,
+    #FFFDF7 35%,
+    #F6D88C 48%,
+    #FFFDF7 62%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: lightSweep 6s ease-in-out infinite;
+}
+
+/* Flag fabric wave animation */
+@keyframes flagWave {
+  0%, 100% {
+    transform: perspective(700px) rotateY(0deg) skewY(0deg);
+  }
+  25% {
+    transform: perspective(700px) rotateY(6deg) skewY(1.2deg);
+  }
+  50% {
+    transform: perspective(700px) rotateY(-3deg) skewY(-0.8deg);
+  }
+  75% {
+    transform: perspective(700px) rotateY(5deg) skewY(0.9deg);
+  }
+}
+
+.animate-flag-wave {
+  animation: flagWave 5.5s ease-in-out infinite;
+  transform-origin: left center;
+}
+
+@keyframes sunPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.045);
+    opacity: 1;
+  }
+}
+
+.animate-sun-pulse {
+  animation: sunPulse 5s ease-in-out infinite;
+}
+
+@keyframes floatParticle {
+  0%, 100% {
+    transform: translateY(0px) translateX(0px);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translateY(-22px) translateX(8px);
+    opacity: 0.65;
+  }
+}
+
+.animate-particle {
+  animation: floatParticle 7s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-light-sweep {
+    animation: none;
+    background: none;
+    -webkit-text-fill-color: #FFFDF7;
+  }
+  .animate-flag-wave,
+  .animate-sun-pulse,
+  .animate-particle {
+    animation: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* Custom scrollbar for studio panels */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 106, 78, 0.3);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(225, 29, 50, 0.5);
+}
