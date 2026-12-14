@@ -12,8 +12,8 @@ export default function NationalFlagExperience() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid gap-10 lg:grid-cols-12 items-center">
           <div className="lg:col-span-6 space-y-5">
-            <span className="inline-block text-xs font-semibold uppercase tracking-[0.2em] text-[#006A4E] dark:text-[#D6AD60]">
-              জাতীয় পতাকা • National Flag
+            <span className="inline-block text-xs font-semibold text-[#006A4E] dark:text-[#D6AD60]">
+              আমাদের জাতীয় পতাকা
             </span>
             <h2 className="font-display-bn text-3xl sm:text-4xl font-bold text-[var(--text-primary)]">
               সবুজের বুকে লাল সূর্য

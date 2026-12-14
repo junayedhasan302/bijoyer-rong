@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -32,6 +33,8 @@ import {
   Sliders,
   FlipHorizontal,
   FlipVertical,
+  Sparkles,
+  Wrench,
 } from "lucide-react";
 import { TEMPLATES_DATA } from "@/data/templates/templates";
 import { CANVAS_FORMATS } from "@/data/categories/categories";
@@ -44,13 +47,14 @@ import {
 } from "@/lib/canvas/templateToFabric";
 import { exportFabricCanvas } from "@/lib/export/canvasExport";
 import { saveStudioDraft, loadStudioDraft, clearStudioDraft } from "@/lib/storage/localStore";
+import { toBengaliDigits } from "@/lib/utils/bengali";
 import TemplateThumbnail from "@/components/templates/TemplateThumbnail";
 
 const FONT_FAMILIES = [
-  { label: "Hind Siliguri (বাংলা)", value: "Hind Siliguri" },
-  { label: "Noto Serif Bengali (শিরোনাম)", value: "Noto Serif Bengali" },
-  { label: "Noto Sans Bengali", value: "Noto Sans Bengali" },
-  { label: "Inter (English)", value: "Inter" },
+  { label: "হিন্দ শিলিগুড়ি (বাংলা)", value: "Hind Siliguri" },
+  { label: "নোটো সেরিফ বাংলা (শিরোনাম)", value: "Noto Serif Bengali" },
+  { label: "নোটো স্যান্স বাংলা", value: "Noto Sans Bengali" },
+  { label: "ইন্টার (ইংরেজি)", value: "Inter" },
 ];
 
 const LEFT_TABS = [
@@ -71,15 +75,21 @@ export default function DesignStudio() {
 
   const canvasElRef = useRef(null);
   const containerRef = useRef(null);
-  const fabricRef = useRef(null); // { fabricMod, canvas }
+  const fabricRef = useRef(null);
   const historyRef = useRef({ stack: [], index: -1, paused: false });
 
   const [ready, setReady] = useState(false);
+  const [editMode, setEditMode] = useState(false);
   const [activeTab, setActiveTab] = useState(modeParam === "photo-frame" ? "uploads" : "templates");
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
 
+  const [currentTemplateTitle, setCurrentTemplateTitle] = useState("বিজয়ের রঙে ডিজাইন");
+  const [simpleHeadline, setSimpleHeadline] = useState("");
+  const [simpleSubtitle, setSimpleSubtitle] = useState("");
+  const [hasUserPhoto, setHasUserPhoto] = useState(false);
+
   const [canvasSize, setCanvasSize] = useState({ width: 1080, height: 1080 });
-  const [zoom, setZoom] = useState(0.45);
+  const [zoom, setZoom] = useState(0.42);
   const [layers, setLayers] = useState([]);
   const [selectedProps, setSelectedProps] = useState(null);
   const [uploadedImages, setUploadedImages] = useState([]);
@@ -94,33 +104,40 @@ export default function DesignStudio() {
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [previewDataUrl, setPreviewDataUrl] = useState(null);
 
-  // Sync layers & selected object properties from Fabric canvas
   const syncCanvasState = useCallback(() => {
     const ctx = fabricRef.current;
     if (!ctx) return;
     const { canvas } = ctx;
 
-    const objs = canvas.getObjects().map((obj, idx) => ({
+    const allObjs = canvas.getObjects();
+    const objs = allObjs.map((obj, idx) => ({
       idx,
       id: obj.id || `layer-${idx}`,
-      name: obj.name || (obj.type === "textbox" ? obj.text?.slice(0, 20) : obj.type),
+      name: obj.name || (obj.type === "textbox" ? obj.text?.slice(0, 20) : "উপাদান"),
       type: obj.type,
       locked: Boolean(obj.lockMovementX),
     }));
     setLayers([...objs].reverse());
 
+    // Sync simple mode text fields from headline/subtitle layers
+    const textObjs = allObjs.filter((o) => o.type === "textbox");
+    if (textObjs[1]) setSimpleHeadline(textObjs[1].text || "");
+    else if (textObjs[0]) setSimpleHeadline(textObjs[0].text || "");
+    if (textObjs[2]) setSimpleSubtitle(textObjs[2].text || "");
+
+    setHasUserPhoto(allObjs.some((o) => o.isUserPhoto));
+
     const active = canvas.getActiveObject();
     if (active) {
       setSelectedProps({
         type: active.type,
-        name: active.name || active.type,
+        name: active.name || "নির্বাচিত উপাদান",
         locked: Boolean(active.lockMovementX),
         opacity: Math.round((active.opacity ?? 1) * 100),
         angle: Math.round(active.angle ?? 0),
         fill: typeof active.fill === "string" ? active.fill : "#FFFDF7",
         stroke: typeof active.stroke === "string" ? active.stroke : "#D6AD60",
         strokeWidth: active.strokeWidth ?? 0,
-        // Text properties
         text: active.text ?? "",
         fontFamily: active.fontFamily ?? "Hind Siliguri",
         fontSize: active.fontSize ?? 40,
@@ -138,7 +155,18 @@ export default function DesignStudio() {
   const pushHistory = useCallback(() => {
     const ctx = fabricRef.current;
     if (!ctx || historyRef.current.paused) return;
-    const json = ctx.canvas.toJSON(["id", "name", "isPlaceholder", "lockMovementX", "lockMovementY", "lockScalingX", "lockScalingY", "lockRotation"]);
+    const json = ctx.canvas.toJSON([
+      "id",
+      "name",
+      "isPlaceholder",
+      "isUserPhoto",
+      "slotMeta",
+      "lockMovementX",
+      "lockMovementY",
+      "lockScalingX",
+      "lockScalingY",
+      "lockRotation",
+    ]);
     const h = historyRef.current;
     const nextStack = h.stack.slice(0, h.index + 1);
     nextStack.push(JSON.stringify(json));
@@ -152,12 +180,25 @@ export default function DesignStudio() {
   const computeFitZoom = useCallback((w, h) => {
     if (!containerRef.current) return 0.42;
     const rect = containerRef.current.getBoundingClientRect();
-    const padW = Math.max(240, rect.width - 48);
-    const padH = Math.max(240, rect.height - 48);
-    return Math.max(0.15, Math.min(1, Math.min(padW / w, padH / h)));
+    const padW = Math.max(220, rect.width - 40);
+    const padH = Math.max(220, rect.height - 40);
+    return Math.max(0.15, Math.min(0.95, Math.min(padW / w, padH / h)));
   }, []);
 
-  // Initialize Fabric.js dynamically on client
+  useEffect(() => {
+    const onResize = () => {
+      setZoom(computeFitZoom(canvasSize.width, canvasSize.height));
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [canvasSize.width, canvasSize.height, computeFitZoom]);
+
+  useEffect(() => {
+    setTimeout(() => {
+      setZoom(computeFitZoom(canvasSize.width, canvasSize.height));
+    }, 60);
+  }, [editMode, canvasSize.width, canvasSize.height, computeFitZoom]);
+
   useEffect(() => {
     let disposed = false;
 
@@ -174,13 +215,13 @@ export default function DesignStudio() {
 
       fabricRef.current = { fabricMod, canvas };
 
-      // Load initial content based on URL params or draft
       let initialTemplate = TEMPLATES_DATA[0];
       if (infographicIdParam) {
         const info = INFOGRAPHIC_PRESETS.find((x) => x.id === infographicIdParam);
         if (info) {
           await loadInfographicIntoFabric(fabricMod, canvas, info);
           setCanvasSize({ width: 1200, height: 1600 });
+          setCurrentTemplateTitle(info.title);
           setZoom(computeFitZoom(1200, 1600));
         }
       } else if (templateIdParam) {
@@ -188,11 +229,13 @@ export default function DesignStudio() {
         if (found) initialTemplate = found;
         await loadTemplateIntoFabric(fabricMod, canvas, initialTemplate);
         setCanvasSize({ width: initialTemplate.width, height: initialTemplate.height });
+        setCurrentTemplateTitle(initialTemplate.title);
         setZoom(computeFitZoom(initialTemplate.width, initialTemplate.height));
       } else if (modeParam === "photo-frame") {
-        const frameTpl = TEMPLATES_DATA.find((x) => x.category === "Photo Frames") || TEMPLATES_DATA[0];
+        const frameTpl = TEMPLATES_DATA.find((x) => x.category === "ফটো ফ্রেম") || TEMPLATES_DATA[0];
         await loadTemplateIntoFabric(fabricMod, canvas, frameTpl);
         setCanvasSize({ width: frameTpl.width, height: frameTpl.height });
+        setCurrentTemplateTitle(frameTpl.title);
         setZoom(computeFitZoom(frameTpl.width, frameTpl.height));
       } else {
         const draft = loadStudioDraft();
@@ -201,11 +244,13 @@ export default function DesignStudio() {
           await canvas.loadFromJSON(draft.json);
           canvas.renderAll();
           setCanvasSize({ width: draft.width, height: draft.height });
+          setCurrentTemplateTitle(draft.title || "সংরক্ষিত ডিজাইন");
           setZoom(computeFitZoom(draft.width, draft.height));
           toast.info("আপনার পূর্ববর্তী অসম্পূর্ণ ডিজাইন পুনরুদ্ধার করা হয়েছে।");
         } else {
           await loadTemplateIntoFabric(fabricMod, canvas, initialTemplate);
           setCanvasSize({ width: initialTemplate.width, height: initialTemplate.height });
+          setCurrentTemplateTitle(initialTemplate.title);
           setZoom(computeFitZoom(initialTemplate.width, initialTemplate.height));
         }
       }
@@ -213,10 +258,10 @@ export default function DesignStudio() {
       if (wishParam) {
         const tb = new fabricMod.Textbox(wishParam, {
           left: canvas.getWidth() / 2,
-          top: canvas.getHeight() * 0.55,
+          top: canvas.getHeight() * 0.58,
           originX: "center",
           width: Math.round(canvas.getWidth() * 0.78),
-          fontSize: 38,
+          fontSize: 36,
           fontFamily: "Hind Siliguri",
           fontWeight: "600",
           fill: "#FFFDF7",
@@ -228,7 +273,6 @@ export default function DesignStudio() {
         canvas.renderAll();
       }
 
-      // Bind events
       const onChange = () => {
         syncCanvasState();
         pushHistory();
@@ -256,7 +300,6 @@ export default function DesignStudio() {
     };
   }, [templateIdParam, infographicIdParam, wishParam, modeParam, computeFitZoom, pushHistory, syncCanvasState]);
 
-  // Undo / Redo handlers
   const handleUndo = useCallback(async () => {
     const ctx = fabricRef.current;
     const h = historyRef.current;
@@ -311,9 +354,9 @@ export default function DesignStudio() {
     ctx.canvas.renderAll();
   }, []);
 
-  // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e) => {
+      if (!editMode) return;
       const tag = document.activeElement?.tagName?.toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select") return;
       const active = fabricRef.current?.canvas?.getActiveObject();
@@ -347,9 +390,176 @@ export default function DesignStudio() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleUndo, handleRedo, duplicateActiveObject, deleteActiveObject]);
+  }, [editMode, handleUndo, handleRedo, duplicateActiveObject, deleteActiveObject]);
 
-  // Add Text
+  // Automatic smart placement into the template's Photo Placeholder (or replacing previous user photo)
+  const addImageToCanvas = async (dataUrl, name = "আপনার ছবি") => {
+    const ctx = fabricRef.current;
+    if (!ctx) return;
+    const { fabricMod, canvas } = ctx;
+    const img = await fabricMod.FabricImage.fromURL(dataUrl);
+
+    const allObjs = canvas.getObjects();
+    const active = canvas.getActiveObject();
+    const placeholder =
+      (active?.isPlaceholder ? active : null) ||
+      allObjs.find((o) => o.isPlaceholder);
+    const previousUserPhoto = allObjs.find((o) => o.isUserPhoto && o.slotMeta);
+
+    if (placeholder) {
+      const isCircle = placeholder.type === "circle";
+      const targetW = isCircle ? placeholder.radius * 2 : placeholder.width * (placeholder.scaleX || 1);
+      const targetH = isCircle ? placeholder.radius * 2 : placeholder.height * (placeholder.scaleY || 1);
+      const scale = Math.max(targetW / img.width, targetH / img.height);
+      const center = placeholder.getCenterPoint();
+      const phIndex = allObjs.indexOf(placeholder);
+
+      const slotMeta = {
+        shape: isCircle ? "circle" : "rect",
+        targetW,
+        targetH,
+        radius: isCircle ? placeholder.radius : 0,
+        centerX: center.x,
+        centerY: center.y,
+      };
+
+      img.set({
+        left: center.x,
+        top: center.y,
+        originX: "center",
+        originY: "center",
+        scaleX: scale,
+        scaleY: scale,
+        name,
+        isUserPhoto: true,
+        slotMeta,
+      });
+
+      if (isCircle) {
+        img.clipPath = new fabricMod.Circle({
+          radius: placeholder.radius / scale,
+          originX: "center",
+          originY: "center",
+        });
+      } else {
+        img.clipPath = new fabricMod.Rect({
+          width: targetW / scale,
+          height: targetH / scale,
+          rx: 14 / scale,
+          ry: 14 / scale,
+          originX: "center",
+          originY: "center",
+        });
+      }
+
+      canvas.remove(placeholder);
+      canvas.insertAt(phIndex, img);
+    } else if (previousUserPhoto && !editMode) {
+      const meta = previousUserPhoto.slotMeta;
+      const scale = Math.max(meta.targetW / img.width, meta.targetH / img.height);
+      const idx = allObjs.indexOf(previousUserPhoto);
+
+      img.set({
+        left: meta.centerX,
+        top: meta.centerY,
+        originX: "center",
+        originY: "center",
+        scaleX: scale,
+        scaleY: scale,
+        name,
+        isUserPhoto: true,
+        slotMeta: meta,
+      });
+
+      if (meta.shape === "circle") {
+        img.clipPath = new fabricMod.Circle({
+          radius: meta.radius / scale,
+          originX: "center",
+          originY: "center",
+        });
+      } else {
+        img.clipPath = new fabricMod.Rect({
+          width: meta.targetW / scale,
+          height: meta.targetH / scale,
+          rx: 14 / scale,
+          ry: 14 / scale,
+          originX: "center",
+          originY: "center",
+        });
+      }
+
+      canvas.remove(previousUserPhoto);
+      canvas.insertAt(idx, img);
+    } else {
+      const maxDim = Math.min(canvas.getWidth(), canvas.getHeight()) * 0.55;
+      const scale = Math.min(maxDim / img.width, maxDim / img.height);
+      img.set({
+        left: canvas.getWidth() / 2,
+        top: canvas.getHeight() / 2,
+        originX: "center",
+        originY: "center",
+        scaleX: scale,
+        scaleY: scale,
+        name,
+        isUserPhoto: true,
+      });
+      canvas.add(img);
+    }
+
+    canvas.discardActiveObject();
+    if (editMode) canvas.setActiveObject(img);
+    canvas.renderAll();
+    syncCanvasState();
+    pushHistory();
+    toast.success("আপনার ছবি সুন্দরভাবে ফ্রেমে বসে গেছে!");
+  };
+
+  const handleImageFiles = (files) => {
+    const allowed = ["image/jpeg", "image/png", "image/webp"];
+    Array.from(files).forEach((file) => {
+      if (!allowed.includes(file.type)) {
+        toast.error("শুধুমাত্র JPG, PNG অথবা WEBP ছবি যোগ করা যাবে।");
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        toast.error("ছবির আকার ১০ মেগাবাইটের কম হতে হবে।");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const dataUrl = ev.target?.result;
+        if (typeof dataUrl === "string") {
+          setUploadedImages((prev) => [{ id: Date.now() + Math.random(), name: file.name, url: dataUrl }, ...prev]);
+          addImageToCanvas(dataUrl, file.name);
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const handleSimpleTextChange = (which, value) => {
+    const ctx = fabricRef.current;
+    if (!ctx) return;
+    const textObjs = ctx.canvas.getObjects().filter((o) => o.type === "textbox");
+    if (which === "headline") {
+      setSimpleHeadline(value);
+      const target = textObjs[1] || textObjs[0];
+      if (target) {
+        target.set("text", value);
+        ctx.canvas.renderAll();
+        pushHistory();
+      }
+    } else {
+      setSimpleSubtitle(value);
+      const target = textObjs[2] || textObjs[1];
+      if (target) {
+        target.set("text", value);
+        ctx.canvas.renderAll();
+        pushHistory();
+      }
+    }
+  };
+
   const handleAddText = (preset = "heading") => {
     const ctx = fabricRef.current;
     if (!ctx) return;
@@ -370,7 +580,7 @@ export default function DesignStudio() {
         fill: "#E7F0EC",
       },
       english: {
-        text: "HAPPY VICTORY DAY • 16 DECEMBER",
+        text: "HAPPY VICTORY DAY",
         fontSize: 28,
         fontFamily: "Inter",
         fontWeight: "600",
@@ -391,10 +601,9 @@ export default function DesignStudio() {
     canvas.add(tb);
     canvas.setActiveObject(tb);
     canvas.renderAll();
-    toast.success("নতুন টেক্সট যোগ করা হয়েছে।");
+    toast.success("নতুন লেখা যোগ করা হয়েছে।");
   };
 
-  // Add SVG Graphic
   const handleAddGraphic = async (graphic) => {
     const ctx = fabricRef.current;
     if (!ctx) return;
@@ -415,99 +624,9 @@ export default function DesignStudio() {
     canvas.add(group);
     canvas.setActiveObject(group);
     canvas.renderAll();
-    toast.success(`"${graphic.name}" ক্যানভাসে যোগ হয়েছে।`);
+    toast.success(`"${graphic.name}" যুক্ত করা হয়েছে।`);
   };
 
-  // Client-side Photo Upload (JPG, PNG, WEBP)
-  const handleImageFiles = (files) => {
-    const allowed = ["image/jpeg", "image/png", "image/webp"];
-    Array.from(files).forEach((file) => {
-      if (!allowed.includes(file.type)) {
-        toast.error("শুধুমাত্র JPG, PNG বা WEBP ছবি আপলোড করা যাবে।");
-        return;
-      }
-      if (file.size > 10 * 1024 * 1024) {
-        toast.error("ছবির সাইজ ১০ মেগাবাইটের কম হতে হবে।");
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        const dataUrl = ev.target?.result;
-        if (typeof dataUrl === "string") {
-          setUploadedImages((prev) => [{ id: Date.now() + Math.random(), name: file.name, url: dataUrl }, ...prev]);
-          addImageToCanvas(dataUrl, file.name);
-        }
-      };
-      reader.readAsDataURL(file);
-    });
-  };
-
-  const addImageToCanvas = async (dataUrl, name = "আপলোডকৃত ছবি") => {
-    const ctx = fabricRef.current;
-    if (!ctx) return;
-    const { fabricMod, canvas } = ctx;
-    const img = await fabricMod.FabricImage.fromURL(dataUrl);
-
-    // If a placeholder is selected or exists, fit inside it!
-    const active = canvas.getActiveObject();
-    const placeholder =
-      (active?.isPlaceholder ? active : null) ||
-      canvas.getObjects().find((o) => o.isPlaceholder);
-
-    if (placeholder) {
-      const targetW = placeholder.type === "circle" ? placeholder.radius * 2 : placeholder.width * (placeholder.scaleX || 1);
-      const targetH = placeholder.type === "circle" ? placeholder.radius * 2 : placeholder.height * (placeholder.scaleY || 1);
-      const scale = Math.max(targetW / img.width, targetH / img.height);
-      const center = placeholder.getCenterPoint();
-
-      img.set({
-        left: center.x,
-        top: center.y,
-        originX: "center",
-        originY: "center",
-        scaleX: scale,
-        scaleY: scale,
-        name,
-      });
-
-      if (placeholder.type === "circle") {
-        img.clipPath = new fabricMod.Circle({
-          radius: placeholder.radius / scale,
-          originX: "center",
-          originY: "center",
-        });
-      } else {
-        img.clipPath = new fabricMod.Rect({
-          width: targetW / scale,
-          height: targetH / scale,
-          rx: 14 / scale,
-          ry: 14 / scale,
-          originX: "center",
-          originY: "center",
-        });
-      }
-      canvas.remove(placeholder);
-    } else {
-      const maxDim = Math.min(canvas.getWidth(), canvas.getHeight()) * 0.55;
-      const scale = Math.min(maxDim / img.width, maxDim / img.height);
-      img.set({
-        left: canvas.getWidth() / 2,
-        top: canvas.getHeight() / 2,
-        originX: "center",
-        originY: "center",
-        scaleX: scale,
-        scaleY: scale,
-        name,
-      });
-    }
-
-    canvas.add(img);
-    canvas.setActiveObject(img);
-    canvas.renderAll();
-    toast.success("ছবি ক্যানভাসে যুক্ত করা হয়েছে।");
-  };
-
-  // Update selected object property
   const updateSelectedProp = (prop, value) => {
     const ctx = fabricRef.current;
     if (!ctx) return;
@@ -571,21 +690,20 @@ export default function DesignStudio() {
     pushHistory();
   };
 
-  // Switch template
   const handleSelectTemplate = async (tpl) => {
     const ctx = fabricRef.current;
     if (!ctx) return;
     historyRef.current.paused = true;
     await loadTemplateIntoFabric(ctx.fabricMod, ctx.canvas, tpl);
     setCanvasSize({ width: tpl.width, height: tpl.height });
+    setCurrentTemplateTitle(tpl.title);
     setZoom(computeFitZoom(tpl.width, tpl.height));
     historyRef.current.paused = false;
     pushHistory();
     syncCanvasState();
-    toast.success(`"${tpl.title}" টেমপ্লেট লোড করা হয়েছে।`);
+    toast.success(`"${tpl.title}" টেমপ্লেট প্রস্তুত।`);
   };
 
-  // Resize canvas
   const handleResizeCanvas = (formatKey) => {
     const fmt = CANVAS_FORMATS[formatKey];
     const ctx = fabricRef.current;
@@ -597,7 +715,6 @@ export default function DesignStudio() {
     pushHistory();
   };
 
-  // Apply background preset
   const handleApplyBgPreset = (preset) => {
     const ctx = fabricRef.current;
     if (!ctx) return;
@@ -608,7 +725,6 @@ export default function DesignStudio() {
     pushHistory();
   };
 
-  // Set uploaded image as canvas background
   const handleSetBgImage = async (dataUrl) => {
     const ctx = fabricRef.current;
     if (!ctx) return;
@@ -629,7 +745,6 @@ export default function DesignStudio() {
     toast.success("ছবিটি পটভূমি হিসেবে সেট করা হয়েছে।");
   };
 
-  // Apply subtle texture/pattern overlay
   const handleApplyPatternOverlay = async (patternType) => {
     const ctx = fabricRef.current;
     if (!ctx) return;
@@ -655,7 +770,7 @@ export default function DesignStudio() {
     const group = fabricMod.util.groupSVGElements(parsed.objects, parsed.options);
     group.set({
       id: "pattern-overlay",
-      name: "টেক্সচার ওভারলে",
+      name: "নকশা ওভারলে",
       left: 0,
       top: 0,
       selectable: true,
@@ -665,29 +780,26 @@ export default function DesignStudio() {
     canvas.sendObjectToBack(group);
     canvas.renderAll();
     pushHistory();
-    toast.success("টেক্সচার ওভারলে যুক্ত হয়েছে।");
+    toast.success("নকশা ওভারলে যুক্ত হয়েছে।");
   };
 
-  // Save draft locally
   const handleSaveDraft = () => {
     const ctx = fabricRef.current;
     if (!ctx) return;
-    const json = ctx.canvas.toJSON(["id", "name", "isPlaceholder"]);
-    saveStudioDraft({ json, width: canvasSize.width, height: canvasSize.height });
-    toast.success("ডিজাইনটি আপনার ব্রাউজারে অস্থায়ীভাবে সংরক্ষিত হয়েছে।");
+    const json = ctx.canvas.toJSON(["id", "name", "isPlaceholder", "isUserPhoto", "slotMeta"]);
+    saveStudioDraft({ json, width: canvasSize.width, height: canvasSize.height, title: currentTemplateTitle });
+    toast.success("ডিজাইনটি আপনার ব্রাউজারে সংরক্ষিত হয়েছে।");
   };
 
-  // Reset confirmed
   const handleResetCanvas = async () => {
     const ctx = fabricRef.current;
     if (!ctx) return;
     clearStudioDraft();
     await handleSelectTemplate(TEMPLATES_DATA[0]);
     setShowResetConfirm(false);
-    toast.success("ক্যানভাস রিসেট করা হয়েছে।");
+    toast.success("ডিজাইন নতুন করে সাজানো হয়েছে।");
   };
 
-  // Export
   const handleExport = async (format) => {
     const ctx = fabricRef.current;
     if (!ctx) return;
@@ -703,9 +815,9 @@ export default function DesignStudio() {
         fileName: `bijoyer-rong-${Date.now()}`,
         onProgress: setExportProgress,
       });
-      toast.success("ডিজাইন সফলভাবে ডাউনলোড হয়েছে!");
+      toast.success("আপনার ডিজাইন ডাউনলোড সম্পন্ন হয়েছে!");
     } catch (err) {
-      toast.error(err?.message || "এক্সপোর্ট করতে সমস্যা হয়েছে।");
+      toast.error(err?.message || "ডাউনলোড করতে সমস্যা হয়েছে।");
     } finally {
       setTimeout(() => {
         setExporting(false);
@@ -714,7 +826,6 @@ export default function DesignStudio() {
     }
   };
 
-  // Preview modal
   const handleOpenPreview = () => {
     const ctx = fabricRef.current;
     if (!ctx) return;
@@ -727,7 +838,6 @@ export default function DesignStudio() {
     setPreviewDataUrl(url);
   };
 
-  // Layer actions
   const selectLayerByIndex = (idx) => {
     const canvas = fabricRef.current?.canvas;
     const layerObj = canvas?.getObjects()[idx];
@@ -780,15 +890,14 @@ export default function DesignStudio() {
           ? TEMPLATES_DATA.filter(
               (t) =>
                 t.title.toLowerCase().includes(q) ||
-                t.category.toLowerCase().includes(q) ||
-                t.format.toLowerCase().includes(q)
+                t.category.toLowerCase().includes(q)
             ).slice(0, 30)
           : TEMPLATES_DATA.slice(0, 24);
         return (
           <div className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-[#D6AD60] mb-1.5">
-                ক্যানভাস সাইজ পরিবর্তন করুন
+                ক্যানভাসের মাপ পরিবর্তন করুন
               </label>
               <select
                 value={
@@ -844,8 +953,8 @@ export default function DesignStudio() {
               className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#006A4E]/50 bg-[var(--bg-secondary)] p-6 text-center cursor-pointer hover:border-[#E11D32] transition-colors"
             >
               <Upload className="h-7 w-7 text-[#D6AD60]" />
-              <span className="text-xs font-semibold">ছবি আপলোড করুন বা টেনে আনুন</span>
-              <span className="text-[11px] text-[var(--text-secondary)]">JPG, PNG, WEBP (সর্বোচ্চ ১০ MB)</span>
+              <span className="text-xs font-semibold">নিজের ছবি যোগ করুন বা টেনে আনুন</span>
+              <span className="text-[11px] text-[var(--text-secondary)]">JPG, PNG, WEBP (সর্বোচ্চ ১০ মেগাবাইট)</span>
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
@@ -855,7 +964,7 @@ export default function DesignStudio() {
               />
             </label>
             <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-              আপনার ছবি সম্পূর্ণভাবে ব্রাউজারেই প্রসেস হয়। কোনো সার্ভারে পাঠানো হয় না।
+              আপনার ছবি সম্পূর্ণভাবে আপনার ব্রাউজারেই প্রসেস হয়; কোনো সার্ভারে পাঠানো হয় না।
             </p>
             {uploadedImages.length > 0 && (
               <div className="grid grid-cols-2 gap-2">
@@ -908,7 +1017,7 @@ export default function DesignStudio() {
               className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-3.5 text-left hover:border-[#E11D32] transition-colors cursor-pointer"
             >
               <div className="font-display-bn text-lg font-bold">বড় বাংলা শিরোনাম যোগ করুন</div>
-              <div className="text-[11px] text-[var(--text-secondary)]">Noto Serif Bengali • 64px</div>
+              <div className="text-[11px] text-[var(--text-secondary)]">নোটো সেরিফ বাংলা • ৬৪ পিক্সেল</div>
             </button>
             <button
               type="button"
@@ -916,15 +1025,15 @@ export default function DesignStudio() {
               className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-3.5 text-left hover:border-[#006A4E] transition-colors cursor-pointer"
             >
               <div className="text-sm font-medium">সাধারণ বাংলা বার্তা যোগ করুন</div>
-              <div className="text-[11px] text-[var(--text-secondary)]">Hind Siliguri • 34px</div>
+              <div className="text-[11px] text-[var(--text-secondary)]">হিন্দ শিলিগুড়ি • ৩৪ পিক্সেল</div>
             </button>
             <button
               type="button"
               onClick={() => handleAddText("english")}
               className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-3.5 text-left hover:border-[#D6AD60] transition-colors cursor-pointer"
             >
-              <div className="font-sans-en text-xs font-semibold tracking-wider">ADD ENGLISH TEXT</div>
-              <div className="text-[11px] text-[var(--text-secondary)]">Inter • 28px</div>
+              <div className="text-xs font-semibold">ইংরেজি লেখা যোগ করুন</div>
+              <div className="text-[11px] text-[var(--text-secondary)]">ইন্টার • ২৮ পিক্সেল</div>
             </button>
           </div>
         );
@@ -953,7 +1062,7 @@ export default function DesignStudio() {
         return (
           <div className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold mb-1.5">কাস্টম সলিড রঙ</label>
+              <label className="block text-xs font-semibold mb-1.5">পছন্দের একরঙা পটভূমি</label>
               <div className="flex items-center gap-2">
                 <input
                   type="color"
@@ -969,7 +1078,7 @@ export default function DesignStudio() {
               </div>
             </div>
             <div>
-              <div className="text-xs font-semibold text-[#D6AD60] mb-2">বিজয় দিবস প্রিসেট</div>
+              <div className="text-xs font-semibold text-[#D6AD60] mb-2">বিজয় দিবস রঙের সেট</div>
               <div className="grid grid-cols-2 gap-2">
                 {BACKGROUND_PRESETS.map((p) => (
                   <button
@@ -993,12 +1102,12 @@ export default function DesignStudio() {
               </div>
             </div>
             <div>
-              <div className="text-xs font-semibold text-[#D6AD60] mb-2">প্যাটার্ন ও টেক্সচার ওভারলে</div>
+              <div className="text-xs font-semibold text-[#D6AD60] mb-2">নকশা ও টেক্সচার ওভারলে</div>
               <div className="grid grid-cols-2 gap-1.5">
                 {[
                   { id: "none", label: "কোনোটি না" },
                   { id: "dots", label: "সোনালি বিন্দু" },
-                  { id: "grid", label: "এডিটোরিয়াল গ্রিড" },
+                  { id: "grid", label: "হালকা গ্রিড" },
                   { id: "diagonal", label: "তির্যক রেখা" },
                 ].map((pat) => (
                   <button
@@ -1048,7 +1157,7 @@ export default function DesignStudio() {
                     <button
                       type="button"
                       onClick={() => toggleLayerLock(l.idx)}
-                      aria-label="লক টগল"
+                      aria-label="লক পরিবর্তন"
                       className="p-1 hover:text-[#E11D32] cursor-pointer"
                     >
                       {l.locked ? <Lock className="h-3.5 w-3.5 text-[#E11D32]" /> : <Unlock className="h-3.5 w-3.5" />}
@@ -1076,444 +1185,474 @@ export default function DesignStudio() {
   const propertiesPanelContent = !selectedProps ? (
     <div className="h-full flex flex-col items-center justify-center text-center text-xs text-[var(--text-secondary)] space-y-2 py-8">
       <CheckCircle2 className="h-7 w-7 text-[#006A4E]/50" />
-      <p>সম্পাদনা করতে ক্যানভাসের যেকোনো লেখা, ছবি বা উপাদানে ক্লিক করুন।</p>
+      <p>সম্পাদনা করতে ডিজাইনের যেকোনো লেখা, ছবি বা উপাদানে ক্লিক করুন।</p>
     </div>
   ) : (
     <div className="space-y-4">
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[#D6AD60] truncate">
-            {selectedProps.name}
-          </h2>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={duplicateActiveObject}
-              title="ডুপ্লিকেট (Ctrl+D)"
-              className="p-1.5 rounded-lg hover:bg-[var(--bg-secondary)] cursor-pointer"
-            >
-              <Copy className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={deleteActiveObject}
-              title="মুছুন (Delete)"
-              className="p-1.5 rounded-lg text-[#E11D32] hover:bg-[#E11D32]/10 cursor-pointer"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          </div>
+      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
+        <h2 className="text-xs font-bold text-[#D6AD60] truncate">{selectedProps.name}</h2>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={duplicateActiveObject}
+            title="কপি করুন"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-secondary)] cursor-pointer"
+          >
+            <Copy className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={deleteActiveObject}
+            title="মুছে ফেলুন"
+            className="p-1.5 rounded-lg text-[#E11D32] hover:bg-[#E11D32]/10 cursor-pointer"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
         </div>
+      </div>
 
-        {/* Text Controls */}
-        {selectedProps.type === "textbox" && (
-          <div className="space-y-3">
+      {selectedProps.type === "textbox" && (
+        <div className="space-y-3">
+          <div>
+            <label className="block text-[11px] font-medium mb-1">লেখা পরিবর্তন করুন</label>
+            <textarea
+              rows={3}
+              value={selectedProps.text}
+              onChange={(e) => updateSelectedProp("text", e.target.value)}
+              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-2 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-medium mb-1">ফন্ট নির্বাচন</label>
+            <select
+              value={selectedProps.fontFamily}
+              onChange={(e) => updateSelectedProp("fontFamily", e.target.value)}
+              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-2 text-xs"
+            >
+              {FONT_FAMILIES.map((f) => (
+                <option key={f.value} value={f.value}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
             <div>
-              <label className="block text-[11px] font-medium mb-1">টেক্সট লিখুন</label>
-              <textarea
-                rows={3}
-                value={selectedProps.text}
-                onChange={(e) => updateSelectedProp("text", e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-2 text-xs"
+              <label className="block text-[11px] font-medium mb-1">আকার</label>
+              <input
+                type="number"
+                min={12}
+                max={220}
+                value={selectedProps.fontSize}
+                onChange={(e) => updateSelectedProp("fontSize", Number(e.target.value))}
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-1.5 text-xs"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-medium mb-1">ফন্ট</label>
+              <label className="block text-[11px] font-medium mb-1">পুরুত্ব</label>
               <select
-                value={selectedProps.fontFamily}
-                onChange={(e) => updateSelectedProp("fontFamily", e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-2 text-xs"
+                value={selectedProps.fontWeight}
+                onChange={(e) => updateSelectedProp("fontWeight", e.target.value)}
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-1.5 text-xs"
               >
-                {FONT_FAMILIES.map((f) => (
-                  <option key={f.value} value={f.value}>
-                    {f.label}
-                  </option>
-                ))}
+                <option value="400">সাধারণ</option>
+                <option value="500">মাঝারি</option>
+                <option value="600">গাঢ়</option>
+                <option value="700">মোটা</option>
               </select>
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <label className="block text-[11px] font-medium mb-1">সাইজ</label>
-                <input
-                  type="number"
-                  min={12}
-                  max={220}
-                  value={selectedProps.fontSize}
-                  onChange={(e) => updateSelectedProp("fontSize", Number(e.target.value))}
-                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-1.5 text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium mb-1">ওজন</label>
-                <select
-                  value={selectedProps.fontWeight}
-                  onChange={(e) => updateSelectedProp("fontWeight", e.target.value)}
-                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-1.5 text-xs"
-                >
-                  <option value="400">Normal</option>
-                  <option value="500">Medium</option>
-                  <option value="600">Semi</option>
-                  <option value="700">Bold</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium mb-1">রঙ</label>
-                <input
-                  type="color"
-                  value={selectedProps.fill}
-                  onChange={(e) => updateSelectedProp("fill", e.target.value)}
-                  className="h-8 w-full rounded cursor-pointer bg-transparent"
-                />
-              </div>
-            </div>
-            <div className="flex gap-1.5">
-              {["left", "center", "right"].map((align) => (
-                <button
-                  key={align}
-                  type="button"
-                  onClick={() => updateSelectedProp("textAlign", align)}
-                  className={`flex-1 rounded-lg py-1.5 text-xs capitalize border cursor-pointer ${
-                    selectedProps.textAlign === align
-                      ? "bg-[#006A4E] text-white border-[#006A4E]"
-                      : "border-[var(--border-subtle)]"
-                  }`}
-                >
-                  {align}
-                </button>
-              ))}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <div className="flex justify-between text-[10px] mb-1">
-                  <span>অক্ষর ফাঁকা</span>
-                  <span>{selectedProps.charSpacing}</span>
-                </div>
-                <input
-                  type="range"
-                  min={-50}
-                  max={300}
-                  step={10}
-                  value={selectedProps.charSpacing}
-                  onChange={(e) => updateSelectedProp("charSpacing", Number(e.target.value))}
-                  className="w-full accent-[#006A4E]"
-                />
-              </div>
-              <div>
-                <div className="flex justify-between text-[10px] mb-1">
-                  <span>লাইন উচ্চতা</span>
-                  <span>{selectedProps.lineHeight}</span>
-                </div>
-                <input
-                  type="range"
-                  min={0.9}
-                  max={2.2}
-                  step={0.05}
-                  value={selectedProps.lineHeight}
-                  onChange={(e) => updateSelectedProp("lineHeight", Number(e.target.value))}
-                  className="w-full accent-[#006A4E]"
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2 items-center">
-              <div>
-                <label className="block text-[10px] mb-1">আউটলাইন রঙ</label>
-                <input
-                  type="color"
-                  value={selectedProps.stroke}
-                  onChange={(e) => updateSelectedProp("stroke", e.target.value)}
-                  className="h-7 w-full rounded cursor-pointer bg-transparent"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] mb-1">আউটলাইন ({selectedProps.strokeWidth}px)</label>
-                <input
-                  type="range"
-                  min={0}
-                  max={8}
-                  value={selectedProps.strokeWidth}
-                  onChange={(e) => updateSelectedProp("strokeWidth", Number(e.target.value))}
-                  className="w-full accent-[#E11D32]"
-                />
-              </div>
-            </div>
-            <div className="flex items-center justify-between text-xs">
-              <span>টেক্সট শ্যাডো</span>
-              <button
-                type="button"
-                onClick={() => updateSelectedProp("shadowToggle", !selectedProps.hasShadow)}
-                className={`rounded-lg px-2.5 py-1 text-xs cursor-pointer ${
-                  selectedProps.hasShadow ? "bg-[#006A4E] text-white" : "bg-[var(--bg-secondary)]"
-                }`}
-              >
-                {selectedProps.hasShadow ? "চালু" : "বন্ধ"}
-              </button>
+            <div>
+              <label className="block text-[11px] font-medium mb-1">রঙ</label>
+              <input
+                type="color"
+                value={selectedProps.fill}
+                onChange={(e) => updateSelectedProp("fill", e.target.value)}
+                className="h-8 w-full rounded cursor-pointer bg-transparent"
+              />
             </div>
           </div>
-        )}
-
-        {/* Shape / Vector Controls */}
-        {(selectedProps.type === "rect" || selectedProps.type === "circle") && (
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] font-medium mb-1">ভেতরের রঙ</label>
-                <input
-                  type="color"
-                  value={selectedProps.fill.startsWith("#") ? selectedProps.fill : "#006A4E"}
-                  onChange={(e) => updateSelectedProp("fill", e.target.value)}
-                  className="h-8 w-full rounded cursor-pointer bg-transparent"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium mb-1">বর্ডার রঙ</label>
-                <input
-                  type="color"
-                  value={selectedProps.stroke.startsWith("#") ? selectedProps.stroke : "#D6AD60"}
-                  onChange={(e) => updateSelectedProp("stroke", e.target.value)}
-                  className="h-8 w-full rounded cursor-pointer bg-transparent"
-                />
-              </div>
-            </div>
+          <div className="flex gap-1.5">
+            {[
+              { k: "left", l: "বামে" },
+              { k: "center", l: "মাঝে" },
+              { k: "right", l: "ডানে" },
+            ].map((align) => (
+              <button
+                key={align.k}
+                type="button"
+                onClick={() => updateSelectedProp("textAlign", align.k)}
+                className={`flex-1 rounded-lg py-1.5 text-xs border cursor-pointer ${
+                  selectedProps.textAlign === align.k
+                    ? "bg-[#006A4E] text-white border-[#006A4E]"
+                    : "border-[var(--border-subtle)]"
+                }`}
+              >
+                {align.l}
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
             <div>
-              <div className="flex justify-between text-[11px] mb-1">
-                <span>বর্ডার পুরুত্ব</span>
-                <span>{selectedProps.strokeWidth}px</span>
+              <div className="flex justify-between text-[10px] mb-1">
+                <span>অক্ষর ফাঁকা</span>
+                <span>{toBengaliDigits(selectedProps.charSpacing)}</span>
               </div>
               <input
                 type="range"
-                min={0}
-                max={20}
-                value={selectedProps.strokeWidth}
-                onChange={(e) => updateSelectedProp("strokeWidth", Number(e.target.value))}
-                className="w-full accent-[#D6AD60]"
+                min={-50}
+                max={300}
+                step={10}
+                value={selectedProps.charSpacing}
+                onChange={(e) => updateSelectedProp("charSpacing", Number(e.target.value))}
+                className="w-full accent-[#006A4E]"
+              />
+            </div>
+            <div>
+              <div className="flex justify-between text-[10px] mb-1">
+                <span>লাইন উচ্চতা</span>
+                <span>{selectedProps.lineHeight}</span>
+              </div>
+              <input
+                type="range"
+                min={0.9}
+                max={2.2}
+                step={0.05}
+                value={selectedProps.lineHeight}
+                onChange={(e) => updateSelectedProp("lineHeight", Number(e.target.value))}
+                className="w-full accent-[#006A4E]"
               />
             </div>
           </div>
-        )}
-
-        {/* Image Controls */}
-        {selectedProps.type === "image" && (
-          <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2 items-center">
             <div>
-              <label className="block text-[11px] font-medium mb-1.5">ফটো মাস্ক ও ফ্রেম</label>
-              <div className="grid grid-cols-3 gap-1.5">
-                {[
-                  { k: "none", l: "স্বাভাবিক" },
-                  { k: "circle", l: "বৃত্তাকার" },
-                  { k: "rounded", l: "রাউন্ডেড" },
-                ].map((m) => (
-                  <button
-                    key={m.k}
-                    type="button"
-                    onClick={() => updateSelectedProp("mask", m.k)}
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] py-1.5 text-[11px] hover:border-[#006A4E] cursor-pointer"
-                  >
-                    {m.l}
-                  </button>
-                ))}
-              </div>
+              <label className="block text-[10px] mb-1">আউটলাইন রঙ</label>
+              <input
+                type="color"
+                value={selectedProps.stroke}
+                onChange={(e) => updateSelectedProp("stroke", e.target.value)}
+                className="h-7 w-full rounded cursor-pointer bg-transparent"
+              />
             </div>
             <div>
-              <label className="block text-[11px] font-medium mb-1.5 flex items-center gap-1">
-                <Crop className="h-3 w-3" />
-                <span>ক্রপ অনুপাত</span>
-              </label>
-              <div className="grid grid-cols-4 gap-1">
-                {[
-                  { k: "1:1", l: "1:1" },
-                  { k: "4:3", l: "4:3" },
-                  { k: "3:4", l: "3:4" },
-                  { k: "reset", l: "রিসেট" },
-                ].map((c) => (
-                  <button
-                    key={c.k}
-                    type="button"
-                    onClick={() => updateSelectedProp("cropRatio", c.k)}
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] py-1.5 text-[10px] hover:border-[#D6AD60] cursor-pointer"
-                  >
-                    {c.l}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={() => updateSelectedProp("flipX", true)}
-                className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] py-1.5 text-[11px] cursor-pointer"
-              >
-                <FlipHorizontal className="h-3 w-3" />
-                <span>উল্টান (H)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => updateSelectedProp("flipY", true)}
-                className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] py-1.5 text-[11px] cursor-pointer"
-              >
-                <FlipVertical className="h-3 w-3" />
-                <span>উল্টান (V)</span>
-              </button>
+              <label className="block text-[10px] mb-1">আউটলাইন ({toBengaliDigits(selectedProps.strokeWidth)})</label>
+              <input
+                type="range"
+                min={0}
+                max={8}
+                value={selectedProps.strokeWidth}
+                onChange={(e) => updateSelectedProp("strokeWidth", Number(e.target.value))}
+                className="w-full accent-[#E11D32]"
+              />
             </div>
           </div>
-        )}
+          <div className="flex items-center justify-between text-xs">
+            <span>লেখার ছায়া</span>
+            <button
+              type="button"
+              onClick={() => updateSelectedProp("shadowToggle", !selectedProps.hasShadow)}
+              className={`rounded-lg px-2.5 py-1 text-xs cursor-pointer ${
+                selectedProps.hasShadow ? "bg-[#006A4E] text-white" : "bg-[var(--bg-secondary)]"
+              }`}
+            >
+              {selectedProps.hasShadow ? "চালু" : "বন্ধ"}
+            </button>
+          </div>
+        </div>
+      )}
 
-        {/* Common Opacity & Rotation */}
-        <div className="space-y-3 border-t border-[var(--border-subtle)] pt-3">
-          <div>
-            <div className="flex justify-between text-[11px] mb-1">
-              <span>স্বচ্ছতা (Opacity)</span>
-              <span>{selectedProps.opacity}%</span>
+      {(selectedProps.type === "rect" || selectedProps.type === "circle") && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[11px] font-medium mb-1">ভেতরের রঙ</label>
+              <input
+                type="color"
+                value={selectedProps.fill.startsWith("#") ? selectedProps.fill : "#006A4E"}
+                onChange={(e) => updateSelectedProp("fill", e.target.value)}
+                className="h-8 w-full rounded cursor-pointer bg-transparent"
+              />
             </div>
-            <input
-              type="range"
-              min={10}
-              max={100}
-              value={selectedProps.opacity}
-              onChange={(e) => updateSelectedProp("opacity", Number(e.target.value))}
-              className="w-full accent-[#E11D32]"
-            />
+            <div>
+              <label className="block text-[11px] font-medium mb-1">বর্ডার রঙ</label>
+              <input
+                type="color"
+                value={selectedProps.stroke.startsWith("#") ? selectedProps.stroke : "#D6AD60"}
+                onChange={(e) => updateSelectedProp("stroke", e.target.value)}
+                className="h-8 w-full rounded cursor-pointer bg-transparent"
+              />
+            </div>
           </div>
           <div>
             <div className="flex justify-between text-[11px] mb-1">
-              <span>ঘূর্ণন (Rotation)</span>
-              <span>{selectedProps.angle}°</span>
+              <span>বর্ডার পুরুত্ব</span>
+              <span>{toBengaliDigits(selectedProps.strokeWidth)}</span>
             </div>
             <input
               type="range"
-              min={-180}
-              max={180}
-              value={selectedProps.angle}
-              onChange={(e) => updateSelectedProp("angle", Number(e.target.value))}
-              className="w-full accent-[#006A4E]"
+              min={0}
+              max={20}
+              value={selectedProps.strokeWidth}
+              onChange={(e) => updateSelectedProp("strokeWidth", Number(e.target.value))}
+              className="w-full accent-[#D6AD60]"
             />
           </div>
         </div>
+      )}
+
+      {selectedProps.type === "image" && (
+        <div className="space-y-3">
+          <div>
+            <label className="block text-[11px] font-medium mb-1.5">ফটো ফ্রেম ও মাস্ক</label>
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                { k: "none", l: "স্বাভাবিক" },
+                { k: "circle", l: "বৃত্তাকার" },
+                { k: "rounded", l: "কোণা গোল" },
+              ].map((m) => (
+                <button
+                  key={m.k}
+                  type="button"
+                  onClick={() => updateSelectedProp("mask", m.k)}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] py-1.5 text-[11px] hover:border-[#006A4E] cursor-pointer"
+                >
+                  {m.l}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="block text-[11px] font-medium mb-1.5 flex items-center gap-1">
+              <Crop className="h-3 w-3" />
+              <span>ছবি ক্রপ অনুপাত</span>
+            </label>
+            <div className="grid grid-cols-4 gap-1">
+              {[
+                { k: "1:1", l: "১:১" },
+                { k: "4:3", l: "৪:৩" },
+                { k: "3:4", l: "৩:৪" },
+                { k: "reset", l: "আসল" },
+              ].map((c) => (
+                <button
+                  key={c.k}
+                  type="button"
+                  onClick={() => updateSelectedProp("cropRatio", c.k)}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] py-1.5 text-[10px] hover:border-[#D6AD60] cursor-pointer"
+                >
+                  {c.l}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => updateSelectedProp("flipX", true)}
+              className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] py-1.5 text-[11px] cursor-pointer"
+            >
+              <FlipHorizontal className="h-3 w-3" />
+              <span>পাশ উল্টান</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => updateSelectedProp("flipY", true)}
+              className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] py-1.5 text-[11px] cursor-pointer"
+            >
+              <FlipVertical className="h-3 w-3" />
+              <span>উপর-নিচ</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="space-y-3 border-t border-[var(--border-subtle)] pt-3">
+        <div>
+          <div className="flex justify-between text-[11px] mb-1">
+            <span>স্বচ্ছতা</span>
+            <span>{toBengaliDigits(selectedProps.opacity)}%</span>
+          </div>
+          <input
+            type="range"
+            min={10}
+            max={100}
+            value={selectedProps.opacity}
+            onChange={(e) => updateSelectedProp("opacity", Number(e.target.value))}
+            className="w-full accent-[#E11D32]"
+          />
+        </div>
+        <div>
+          <div className="flex justify-between text-[11px] mb-1">
+            <span>ঘূর্ণন</span>
+            <span>{toBengaliDigits(selectedProps.angle)}°</span>
+          </div>
+          <input
+            type="range"
+            min={-180}
+            max={180}
+            value={selectedProps.angle}
+            onChange={(e) => updateSelectedProp("angle", Number(e.target.value))}
+            className="w-full accent-[#006A4E]"
+          />
+        </div>
       </div>
+    </div>
   );
 
   return (
-    <div className="flex flex-col h-[calc(100vh-4rem)] bg-[var(--bg-primary)] text-[var(--text-primary)] overflow-hidden">
+    <div className="flex flex-col min-h-[calc(100vh-4rem)] lg:h-[calc(100vh-4rem)] bg-[var(--bg-primary)] text-[var(--text-primary)] lg:overflow-hidden">
       {/* Top Toolbar */}
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 sm:px-5 py-2.5 shrink-0">
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            onClick={handleUndo}
-            disabled={!canUndo}
-            aria-label="Undo"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] disabled:opacity-40 hover:bg-[var(--bg-secondary)] cursor-pointer"
-          >
-            <Undo2 className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={handleRedo}
-            disabled={!canRedo}
-            aria-label="Redo"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] disabled:opacity-40 hover:bg-[var(--bg-secondary)] cursor-pointer"
-          >
-            <Redo2 className="h-4 w-4" />
-          </button>
-
-          <div className="hidden sm:flex items-center gap-1 ml-2 border-l border-[var(--border-subtle)] pl-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 sm:px-5 py-2.5 shrink-0">
+        {/* Mode Switcher */}
+        <div className="flex items-center gap-2">
+          <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-0.5">
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.max(0.15, +(z - 0.08).toFixed(2)))}
-              aria-label="Zoom out"
-              className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--bg-secondary)] cursor-pointer"
+              onClick={() => setEditMode(false)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                !editMode ? "bg-[#006A4E] text-[#FFFDF7]" : "text-[var(--text-secondary)]"
+              }`}
             >
-              <ZoomOut className="h-4 w-4" />
-            </button>
-            <span className="w-12 text-center font-mono text-xs">{Math.round(zoom * 100)}%</span>
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.min(1.5, +(z + 0.08).toFixed(2)))}
-              aria-label="Zoom in"
-              className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--bg-secondary)] cursor-pointer"
-            >
-              <ZoomIn className="h-4 w-4" />
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>সহজ মোড</span>
             </button>
             <button
               type="button"
-              onClick={() => setZoom(computeFitZoom(canvasSize.width, canvasSize.height))}
-              aria-label="Fit canvas"
-              className="flex h-8 px-2 items-center justify-center rounded-lg text-xs hover:bg-[var(--bg-secondary)] cursor-pointer"
+              onClick={() => setEditMode(true)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                editMode ? "bg-[#E11D32] text-[#FFFDF7]" : "text-[var(--text-secondary)]"
+              }`}
             >
-              <Maximize2 className="h-3.5 w-3.5 mr-1" />
-              ফিট
+              <Wrench className="h-3.5 w-3.5" />
+              <span>অ্যাডভান্সড এডিট মোড</span>
             </button>
           </div>
+
+          {editMode && (
+            <div className="hidden md:flex items-center gap-1 border-l border-[var(--border-subtle)] pl-2">
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={!canUndo}
+                aria-label="পূর্বাবস্থা"
+                title="পূর্বাবস্থা"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] disabled:opacity-40 hover:bg-[var(--bg-secondary)] cursor-pointer"
+              >
+                <Undo2 className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handleRedo}
+                disabled={!canRedo}
+                aria-label="পুনরায়"
+                title="পুনরায়"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] disabled:opacity-40 hover:bg-[var(--bg-secondary)] cursor-pointer"
+              >
+                <Redo2 className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoom((z) => Math.max(0.15, +(z - 0.08).toFixed(2)))}
+                aria-label="জুম কমান"
+                className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--bg-secondary)] cursor-pointer"
+              >
+                <ZoomOut className="h-4 w-4" />
+              </button>
+              <span className="w-10 text-center text-xs">{toBengaliDigits(Math.round(zoom * 100))}%</span>
+              <button
+                type="button"
+                onClick={() => setZoom((z) => Math.min(1.5, +(z + 0.08).toFixed(2)))}
+                aria-label="জুম বাড়ান"
+                className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--bg-secondary)] cursor-pointer"
+              >
+                <ZoomIn className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoom(computeFitZoom(canvasSize.width, canvasSize.height))}
+                aria-label="স্ক্রিন অনুযায়ী ফিট"
+                className="flex h-8 px-2 items-center justify-center rounded-lg text-xs hover:bg-[var(--bg-secondary)] cursor-pointer"
+              >
+                <Maximize2 className="h-3.5 w-3.5 mr-1" />
+                ফিট
+              </button>
+            </div>
+          )}
         </div>
 
+        {/* Right Toolbar Actions */}
         <div className="flex items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={handleOpenPreview}
-            className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-secondary)] cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-secondary)] cursor-pointer"
           >
             <Eye className="h-3.5 w-3.5" />
-            <span>প্রিভিউ</span>
+            <span>পূর্ণ প্রিভিউ</span>
           </button>
 
-          <button
-            type="button"
-            onClick={handleSaveDraft}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-2.5 sm:px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-secondary)] cursor-pointer"
-          >
-            <Save className="h-3.5 w-3.5 text-[#006A4E] dark:text-[#D6AD60]" />
-            <span className="hidden sm:inline">সংরক্ষণ</span>
-          </button>
+          {editMode && (
+            <>
+              <button
+                type="button"
+                onClick={handleSaveDraft}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-2.5 sm:px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-secondary)] cursor-pointer"
+              >
+                <Save className="h-3.5 w-3.5 text-[#006A4E] dark:text-[#D6AD60]" />
+                <span className="hidden sm:inline">সংরক্ষণ</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setShowResetConfirm(true)}
-            aria-label="রিসেট"
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs font-medium text-[#E11D32] hover:bg-[#E11D32]/10 cursor-pointer"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">রিসেট</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setShowResetConfirm(true)}
+                aria-label="রিসেট"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs font-medium text-[#E11D32] hover:bg-[#E11D32]/10 cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">রিসেট</span>
+              </button>
+            </>
+          )}
 
-          {/* Export Menu */}
+          {/* Export Dropdown */}
           <div className="relative">
             <button
               type="button"
               onClick={() => setShowExportMenu((v) => !v)}
               disabled={exporting}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#E11D32] px-3 sm:px-4 py-1.5 text-xs font-semibold text-[#FFFDF7] hover:bg-[#c81629] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#E11D32] px-3.5 sm:px-4 py-1.5 text-xs font-semibold text-[#FFFDF7] hover:bg-[#c81629] transition-colors cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
-              <span>{exporting ? `${exportProgress}%` : "ডাউনলোড"}</span>
+              <span>{exporting ? `${toBengaliDigits(exportProgress)}%` : "ডাউনলোড করুন"}</span>
             </button>
 
             {showExportMenu && (
-              <div className="absolute right-0 mt-2 w-52 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1.5 shadow-xl z-40">
+              <div className="absolute right-0 mt-2 w-56 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1.5 shadow-xl z-40">
                 <button
                   type="button"
                   onClick={() => handleExport("png")}
                   className="w-full rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-[var(--bg-secondary)] cursor-pointer"
                 >
-                  PNG ডাউনলোড (স্ট্যান্ডার্ড)
+                  PNG ডাউনলোড (স্বাভাবিক)
                 </button>
                 <button
                   type="button"
                   onClick={() => handleExport("png-hd")}
                   className="w-full rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-[var(--bg-secondary)] cursor-pointer"
                 >
-                  High-Res PNG (2× প্রিন্ট কোয়ালিটি)
+                  উচ্চমানের PNG (২× প্রিন্ট মান)
                 </button>
                 <button
                   type="button"
                   onClick={() => handleExport("jpg")}
                   className="w-full rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-[var(--bg-secondary)] cursor-pointer"
                 >
-                  JPG ডাউনলোড (সোশ্যাল মিডিয়া)
+                  JPG ডাউনলোড (সামাজিক মাধ্যম)
                 </button>
                 <button
                   type="button"
                   onClick={() => handleExport("pdf")}
                   className="w-full rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-[var(--bg-secondary)] cursor-pointer"
                 >
-                  PDF ডাউনলোড (প্রিন্ট)
+                  PDF ডাউনলোড (প্রিন্টের জন্য)
                 </button>
               </div>
             )}
@@ -1522,41 +1661,43 @@ export default function DesignStudio() {
       </div>
 
       {/* Main Studio Body */}
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        {/* Desktop Left Rail + Panel */}
-        <aside className="hidden lg:flex border-r border-[var(--border-subtle)] bg-[var(--bg-card)] shrink-0">
-          <div className="w-16 border-r border-[var(--border-subtle)] flex flex-col items-center py-3 gap-2">
-            {LEFT_TABS.map((tab) => {
-              const Icon = tab.icon;
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex flex-col items-center justify-center w-12 h-12 rounded-xl text-[10px] font-medium gap-1 transition-colors cursor-pointer ${
-                    active
-                      ? "bg-[#006A4E] text-[#FFFDF7]"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]"
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-          <div className="w-72 p-4 overflow-y-auto">{leftPanelContent}</div>
-        </aside>
+      <div className="flex flex-col lg:flex-row flex-1 min-h-0 lg:overflow-hidden">
+        {/* Edit Mode: Desktop Left Rail + Panel */}
+        {editMode && (
+          <aside className="hidden lg:flex border-r border-[var(--border-subtle)] bg-[var(--bg-card)] shrink-0">
+            <div className="w-16 border-r border-[var(--border-subtle)] flex flex-col items-center py-3 gap-2">
+              {LEFT_TABS.map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`flex flex-col items-center justify-center w-12 h-12 rounded-xl text-[10px] font-medium gap-1 transition-colors cursor-pointer ${
+                      active
+                        ? "bg-[#006A4E] text-[#FFFDF7]"
+                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="w-72 p-4 overflow-y-auto">{leftPanelContent}</div>
+          </aside>
+        )}
 
-        {/* Center Canvas Workspace */}
+        {/* Center Canvas Workspace (Always mounted so switching modes never loses canvas!) */}
         <div
           ref={containerRef}
-          className="relative flex-1 flex items-center justify-center bg-[#06130F] overflow-auto p-6"
+          className="relative flex-1 flex items-center justify-center bg-[#06130F] overflow-auto p-4 sm:p-6 min-h-[360px]"
         >
           {!ready && (
             <div className="absolute inset-0 flex items-center justify-center bg-[#06130F]/80 z-10 text-sm text-[#D6AD60]">
-              ডিজাইন স্টুডিও প্রস্তুত হচ্ছে...
+              ডিজাইন ক্যানভাস প্রস্তুত হচ্ছে...
             </div>
           )}
           <div
@@ -1582,58 +1723,197 @@ export default function DesignStudio() {
           </div>
         </div>
 
-        {/* Desktop Right Properties Sidebar */}
-        <aside className="hidden lg:block w-72 border-l border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 overflow-y-auto shrink-0">
-          {propertiesPanelContent}
-        </aside>
-      </div>
+        {/* Simple Mode: 3-Step Right Guided Panel */}
+        {!editMode && (
+          <aside className="w-full lg:w-[400px] border-t lg:border-t-0 lg:border-l border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 sm:p-6 overflow-y-auto shrink-0 space-y-6">
+            <div className="space-y-1">
+              <span className="text-xs font-semibold text-[#D6AD60]">সহজ ৩ ধাপে কার্ড তৈরি করুন</span>
+              <h1 className="font-display-bn text-xl font-bold">{currentTemplateTitle}</h1>
+            </div>
 
-      {/* Mobile Bottom Toolbar */}
-      <div className="lg:hidden border-t border-[var(--border-subtle)] bg-[var(--bg-card)] px-1 py-1.5 flex items-center justify-around shrink-0">
-        {LEFT_TABS.map((tab) => {
-          const Icon = tab.icon;
-          const active = mobilePanelOpen && activeTab === tab.id;
-          return (
+            {/* Step 1: Template Quick Switcher */}
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#006A4E] dark:text-[#D6AD60]">
+                  ১. পছন্দের টেমপ্লেট পরিবর্তন
+                </span>
+                <Link href="/templates" className="text-xs font-semibold text-[#E11D32] hover:underline">
+                  সব ১২০টি দেখুন →
+                </Link>
+              </div>
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {TEMPLATES_DATA.slice(0, 10).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => handleSelectTemplate(t)}
+                    title={t.title}
+                    className="shrink-0 w-16 rounded-lg border border-[var(--border-subtle)] bg-[#071A15] p-1 hover:border-[#E11D32] transition-colors cursor-pointer"
+                  >
+                    <div className="aspect-square flex items-center justify-center overflow-hidden">
+                      <TemplateThumbnail template={t} />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Step 2: One-Click Photo Add + Optional Simple Text */}
+            <div className="rounded-2xl border border-[#006A4E]/35 bg-[var(--bg-secondary)] p-4 space-y-4">
+              <div className="text-xs font-bold text-[#006A4E] dark:text-[#D6AD60]">
+                ২. এক ক্লিকে নিজের ছবি যোগ করুন
+              </div>
+
+              <label
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (e.dataTransfer.files?.length) handleImageFiles(e.dataTransfer.files);
+                }}
+                className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#E11D32]/60 bg-[#E11D32]/10 p-5 text-center cursor-pointer hover:bg-[#E11D32]/15 transition-colors"
+              >
+                <Upload className="h-7 w-7 text-[#E11D32]" />
+                <span className="text-sm font-bold text-[var(--text-primary)]">
+                  {hasUserPhoto ? "অন্য ছবি পরিবর্তন করুন" : "এখানে ক্লিক করে নিজের ছবি যোগ করুন"}
+                </span>
+                <span className="text-[11px] text-[var(--text-secondary)]">
+                  ছবি যোগ করলেই স্বয়ংক্রিয়ভাবে ফ্রেমের ভেতর সুন্দরভাবে বসে যাবে
+                </span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={(e) => e.target.files && handleImageFiles(e.target.files)}
+                />
+              </label>
+
+              <div className="space-y-2.5 pt-2 border-t border-[var(--border-subtle)]">
+                <div>
+                  <label className="block text-[11px] font-medium mb-1">শিরোনাম বা আপনার নাম (ঐচ্ছিক)</label>
+                  <input
+                    type="text"
+                    value={simpleHeadline}
+                    onChange={(e) => handleSimpleTextChange("headline", e.target.value)}
+                    placeholder="যেমন: শুভ বিজয় দিবস"
+                    className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium mb-1">শুভেচ্ছা বার্তা (ঐচ্ছিক)</label>
+                  <input
+                    type="text"
+                    value={simpleSubtitle}
+                    onChange={(e) => handleSimpleTextChange("subtitle", e.target.value)}
+                    placeholder="আপনার সংক্ষিপ্ত বার্তা লিখুন..."
+                    className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Step 3: Direct Download */}
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-4 space-y-3">
+              <div className="text-xs font-bold text-[#006A4E] dark:text-[#D6AD60]">
+                ৩. সরাসরি ডাউনলোড করুন
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-2">
+                <button
+                  type="button"
+                  disabled={exporting}
+                  onClick={() => handleExport("png-hd")}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#E11D32] px-4 py-3 text-sm font-semibold text-[#FFFDF7] hover:bg-[#c81629] transition-colors cursor-pointer"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>PNG ডাউনলোড করুন</span>
+                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={exporting}
+                    onClick={() => handleExport("jpg")}
+                    className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2.5 text-xs font-semibold hover:border-[#006A4E] cursor-pointer"
+                  >
+                    JPG ডাউনলোড
+                  </button>
+                  <button
+                    type="button"
+                    disabled={exporting}
+                    onClick={() => handleExport("pdf")}
+                    className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2.5 text-xs font-semibold hover:border-[#D6AD60] cursor-pointer"
+                  >
+                    PDF ডাউনলোড
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <button
-              key={tab.id}
               type="button"
-              onClick={() => {
-                setActiveTab(tab.id);
-                setMobilePanelOpen(true);
-              }}
-              className={`flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-lg text-[10px] cursor-pointer ${
-                active ? "text-[#E11D32] font-semibold" : "text-[var(--text-secondary)]"
-              }`}
+              onClick={() => setEditMode(true)}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border-subtle)] px-4 py-2.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[#D6AD60] transition-colors cursor-pointer"
             >
-              <Icon className="h-4 w-4" />
-              <span>{tab.label}</span>
+              <Wrench className="h-3.5 w-3.5" />
+              <span>লেখা, রঙ বা ডিজাইন আরও বদলাতে অ্যাডভান্সড এডিট মোড চালু করুন</span>
             </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab("properties");
-            setMobilePanelOpen(true);
-          }}
-          className={`flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-lg text-[10px] cursor-pointer ${
-            mobilePanelOpen && activeTab === "properties"
-              ? "text-[#E11D32] font-semibold"
-              : "text-[var(--text-secondary)]"
-          }`}
-        >
-          <Sliders className="h-4 w-4" />
-          <span>প্রপার্টি</span>
-        </button>
+          </aside>
+        )}
+
+        {/* Edit Mode: Desktop Right Properties Sidebar */}
+        {editMode && (
+          <aside className="hidden lg:block w-72 border-l border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 overflow-y-auto shrink-0">
+            {propertiesPanelContent}
+          </aside>
+        )}
       </div>
 
-      {/* Mobile Slide-Up Panel */}
-      {mobilePanelOpen && (
+      {/* Edit Mode: Mobile Bottom Toolbar */}
+      {editMode && (
+        <div className="lg:hidden border-t border-[var(--border-subtle)] bg-[var(--bg-card)] px-1 py-1.5 flex items-center justify-around shrink-0">
+          {LEFT_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active = mobilePanelOpen && activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setMobilePanelOpen(true);
+                }}
+                className={`flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-lg text-[10px] cursor-pointer ${
+                  active ? "text-[#E11D32] font-semibold" : "text-[var(--text-secondary)]"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("properties");
+              setMobilePanelOpen(true);
+            }}
+            className={`flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-lg text-[10px] cursor-pointer ${
+              mobilePanelOpen && activeTab === "properties"
+                ? "text-[#E11D32] font-semibold"
+                : "text-[var(--text-secondary)]"
+            }`}
+          >
+            <Sliders className="h-4 w-4" />
+            <span>প্রপার্টি</span>
+          </button>
+        </div>
+      )}
+
+      {/* Edit Mode: Mobile Slide-Up Panel */}
+      {editMode && mobilePanelOpen && (
         <div className="lg:hidden fixed inset-x-0 bottom-14 z-40 max-h-[55vh] rounded-t-2xl border-t border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-2xl overflow-y-auto">
           <div className="flex items-center justify-between mb-3">
             <span className="text-xs font-bold text-[#D6AD60]">
               {activeTab === "properties"
-                ? "নির্বাচিত লেয়ার প্রপার্টি"
+                ? "নির্বাচিত উপাদানের বৈশিষ্ট্য"
                 : LEFT_TABS.find((t) => t.id === activeTab)?.label}
             </span>
             <button
@@ -1652,7 +1932,7 @@ export default function DesignStudio() {
       {showResetConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-sm rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 space-y-4 shadow-2xl">
-            <h3 className="font-display-bn text-xl font-bold">ক্যানভাস রিসেট করবেন?</h3>
+            <h3 className="font-display-bn text-xl font-bold">ডিজাইন রিসেট করবেন?</h3>
             <p className="text-sm text-[var(--text-secondary)]">
               বর্তমান ডিজাইনের সকল পরিবর্তন মুছে যাবে এবং প্রাথমিক টেমপ্লেট লোড হবে।
             </p>

@@ -5,22 +5,22 @@ const FRAME_TYPES = [
   {
     name: "বৃত্তাকার ফটো ফ্রেম",
     desc: "প্রোফাইল ছবি ও শুভেচ্ছা কার্ডের জন্য লাল-সবুজের বৃত্তাকার ফ্রেম।",
-    badge: "Circular",
+    badge: "বৃত্তাকার",
   },
   {
     name: "অলংকৃত বিজয় ফ্রেম",
     desc: "সোনালি বর্ডার ও শাপলা অলংকরণযুক্ত অভিজাত ফ্রেম।",
-    badge: "Decorative",
+    badge: "অলংকৃত",
   },
   {
     name: "জাতীয় পতাকা ফ্রেম",
     desc: "সবুজ ও লাল সূর্যের আবহে সাজানো দেশাত্মবোধক ফ্রেম।",
-    badge: "Flag Theme",
+    badge: "পতাকা থিম",
   },
   {
     name: "বাংলা টাইপোগ্রাফি ফ্রেম",
     desc: "নিজের ছবি ও নামসহ বিজয়ের শুভেচ্ছা টাইপোগ্রাফি লেআউট।",
-    badge: "Typography",
+    badge: "অক্ষরশিল্প",
   },
 ];
 
@@ -30,9 +30,9 @@ export default function PhotoFramePreview() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
           <div className="space-y-2 max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-[#E11D32]">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#E11D32]">
               <Camera className="h-3.5 w-3.5" />
-              ফটো ফ্রেম জেনারেটর • Photo Frame Studio
+              ফটো ফ্রেম স্টুডিও
             </span>
             <h2 className="font-display-bn text-3xl sm:text-4xl font-bold text-[var(--text-primary)]">
               নিজের ছবি দিয়ে বিজয় দিবসের ফ্রেম তৈরি করুন
@@ -54,13 +54,13 @@ export default function PhotoFramePreview() {
           {FRAME_TYPES.map((item) => (
             <Link
               key={item.name}
-              href="/templates?category=Photo%20Frames"
+              href="/templates?category=%E0%A6%AB%E0%A6%9F%E0%A7%8B%20%E0%A6%AB%E0%A7%8D%E0%A6%B0%E0%A7%87%E0%A6%AE"
               className="group rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 hover:border-[#E11D32]/50 transition-all hover:-translate-y-1"
             >
               <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-[#006A4E]/15 text-[#006A4E] dark:text-[#D6AD60] group-hover:bg-[#E11D32] group-hover:text-[#FFFDF7] transition-colors">
                 <Sparkles className="h-5 w-5" />
               </div>
-              <span className="font-sans-en text-[10px] font-semibold uppercase tracking-wider text-[#D6AD60]">
+              <span className="text-[11px] font-semibold text-[#D6AD60]">
                 {item.badge}
               </span>
               <h3 className="font-display-bn text-lg font-bold text-[var(--text-primary)] mt-1">

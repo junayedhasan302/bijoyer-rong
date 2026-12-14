@@ -96,8 +96,8 @@ export default function HeroSection() {
             <p className="text-lg sm:text-2xl font-medium leading-relaxed text-[#E7F0EC]">
               একটি পতাকা, একটি মানচিত্র, অগণিত আত্মত্যাগ — আমাদের বিজয়, আমাদের বাংলাদেশ।
             </p>
-            <p className="font-sans-en text-sm sm:text-base tracking-wide text-[#B9CCC4]">
-              Celebrating the spirit, sacrifice, and triumph of Bangladesh.
+            <p className="text-sm sm:text-base text-[#B9CCC4]">
+              কোনো ডিজাইন অভিজ্ঞতা ছাড়াই মাত্র কয়েক সেকেন্ডে নিজের ছবি দিয়ে তৈরি করুন বিজয় দিবসের শুভেচ্ছা কার্ড।
             </p>
           </motion.div>
 
@@ -180,7 +180,7 @@ export default function HeroSection() {
         aria-label="নিচে স্ক্রল করুন"
         className="absolute bottom-6 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 text-xs text-[#B9CCC4] hover:text-[#FFFDF7] transition-colors"
       >
-        <span className="font-sans-en tracking-widest uppercase text-[10px]">Scroll</span>
+        <span className="text-[11px]">নিচে দেখুন</span>
         <ChevronDown className="h-4 w-4 animate-bounce text-[#D6AD60]" />
       </a>
     </section>

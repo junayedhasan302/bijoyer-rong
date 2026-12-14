@@ -11,9 +11,9 @@ export default function FeaturedTemplates() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
           <div className="space-y-2 max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-[#E11D32]">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#E11D32]">
               <Sparkles className="h-3.5 w-3.5" />
-              নির্বাচিত ডিজাইন • Featured Templates
+              নির্বাচিত বিজয় দিবস ডিজাইন
             </span>
             <h2 className="font-display-bn text-3xl sm:text-4xl font-bold text-[var(--text-primary)]">
               ১২০+ কাস্টমাইজেবল বিজয় দিবস টেমপ্লেট

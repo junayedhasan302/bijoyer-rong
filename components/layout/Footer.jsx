@@ -56,7 +56,7 @@ export default function Footer() {
             © {new Date().getFullYear()} বিজয়ের রঙে (Bijoyer Rong) — বাংলাদেশের মহান বিজয় দিবসের ডিজিটাল উদযাপন।
           </p>
           <p className="font-display-bn text-sm text-[#D6AD60]">
-            জয় বাংলা • ১৬ ডিসেম্বর ১৯৭১
+            স্বাধীন বাংলাদেশ • ১৬ ডিসেম্বর ১৯৭১
           </p>
         </div>
       </div>

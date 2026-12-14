@@ -17,12 +17,12 @@ export default function TributeWall() {
   ];
 
   return (
-    <section id="tribute-wall" className="py-16 sm:py-24 bg-[#071A15] text-[#FFFDF7]">
+    <section id="tribute-wall" className="scroll-mt-20 py-16 sm:py-24 bg-[#071A15] text-[#FFFDF7]">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12">
           <div className="max-w-2xl space-y-3">
-            <span className="inline-block text-xs font-semibold uppercase tracking-[0.2em] text-[#D6AD60]">
-              শহীদ শ্রদ্ধাঞ্জলি • Memorial Tribute
+            <span className="inline-block text-xs font-semibold text-[#D6AD60]">
+              শহীদ শ্রদ্ধাঞ্জলি
             </span>
             <h2 className="font-display-bn text-3xl sm:text-4xl font-bold">
               বিনম্র শ্রদ্ধায় ১৯৭১-এর অমর শহীদগণ

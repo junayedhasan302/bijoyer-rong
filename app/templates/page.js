@@ -12,15 +12,15 @@ export default function TemplatesPage() {
     <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] py-12 sm:py-16">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8">
         <div className="max-w-3xl space-y-3">
-          <span className="inline-block text-xs font-semibold uppercase tracking-[0.2em] text-[#E11D32]">
-            টেমপ্লেট লাইব্রেরি • 120+ Templates
+          <span className="inline-block text-xs font-semibold text-[#E11D32]">
+            ১২০+ প্রস্তুত বিজয় দিবস টেমপ্লেট
           </span>
           <h1 className="font-display-bn text-3xl sm:text-5xl font-bold">
-            বিজয় দিবসের সৃজনশীল টেমপ্লেট গ্যালারি
+            বিজয় দিবসের টেমপ্লেট গ্যালারি
           </h1>
           <p className="text-sm sm:text-base text-[var(--text-secondary)]">
-            ২০টি ক্যাটাগরি ও ৬টি ফরম্যাটে সাজানো ১২০টি ভিন্ন ভিন্ন ডিজাইন। পছন্দের টেমপ্লেট বেছে নিয়ে
-            সরাসরি আপনার ছবি ও লেখা দিয়ে কাস্টমাইজ করুন।
+            ২০টি বিভাগে সাজানো ১২০টি প্রস্তুত ডিজাইন। পছন্দের টেমপ্লেটে ক্লিক করে নিজের ছবি যোগ করুন
+            এবং সাথে সাথেই ডাউনলোড করুন।
           </p>
         </div>
 

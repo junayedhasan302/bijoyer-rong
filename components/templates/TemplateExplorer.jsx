@@ -96,12 +96,12 @@ export default function TemplateExplorer() {
 
           <div className="md:col-span-3">
             <select
-              aria-label="ফরম্যাট ফিল্টার"
+              aria-label="মাপ অনুযায়ী বাছাই"
               value={format}
               onChange={(e) => setFormat(e.target.value)}
               className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-3 py-2.5 text-sm focus:outline-none focus:border-[#006A4E]"
             >
-              <option value="All">সকল সাইজ (Format)</option>
+              <option value="All">সকল মাপ</option>
               {Object.values(CANVAS_FORMATS).map((f) => (
                 <option key={f.key} value={f.key}>
                   {f.label}
@@ -263,7 +263,7 @@ export default function TemplateExplorer() {
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#E11D32] px-3 py-2 text-xs font-semibold text-[#FFFDF7] hover:bg-[#c81629]"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
-                      <span>কাস্টমাইজ</span>
+                      <span>ছবি যোগ করুন</span>
                     </Link>
                   </div>
 
@@ -283,7 +283,9 @@ export default function TemplateExplorer() {
                   <div>
                     <div className="flex items-center justify-between gap-2 text-[11px] text-[#D6AD60] font-medium">
                       <span className="truncate">{t.category}</span>
-                      <span className="font-sans-en shrink-0">{t.width}×{t.height}</span>
+                      <span className="shrink-0">
+                        {toBengaliDigits(t.width)}×{toBengaliDigits(t.height)}
+                      </span>
                     </div>
                     <h3 className="font-display-bn text-base font-bold mt-1 line-clamp-1">
                       {t.title}
@@ -295,7 +297,7 @@ export default function TemplateExplorer() {
                     onClick={() => addRecentTemplateId(t.id)}
                     className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-3 py-2 text-xs font-semibold hover:bg-[#006A4E] hover:text-[#FFFDF7] transition-colors"
                   >
-                    <span>ডিজাইন স্টুডিওতে খুলুন</span>
+                    <span>ছবি যোগ ও ডাউনলোড</span>
                     <ArrowUpRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>

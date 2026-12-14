@@ -36,8 +36,8 @@ export default function Navbar() {
             <span className="font-display-bn text-lg font-bold tracking-tight text-[var(--text-primary)]">
               বিজয়ের রঙে
             </span>
-            <span className="font-sans-en text-[10px] font-medium uppercase tracking-[0.18em] text-[#D6AD60]">
-              Bijoyer Rong • 1971
+            <span className="text-[11px] font-medium text-[#D6AD60]">
+              বিজয় দিবস স্টুডিও • ১৯৭১
             </span>
           </div>
         </Link>

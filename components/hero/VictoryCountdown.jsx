@@ -36,9 +36,9 @@ export default function VictoryCountdown() {
 
           <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8">
             <div className="space-y-2 max-w-xl">
-              <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#D6AD60]">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#D6AD60]">
                 <Clock className="h-4 w-4 text-[#E11D32]" />
-                <span>বাংলাদেশ সময় (Asia/Dhaka) • ১৬ ডিসেম্বর</span>
+                <span>বাংলাদেশ সময় অনুযায়ী • ১৬ ডিসেম্বর</span>
               </div>
 
               {status.mode === "victory_day" ? (
@@ -77,13 +77,13 @@ export default function VictoryCountdown() {
             {status.mode === "countdown" ? (
               <div className="grid grid-cols-4 gap-3 sm:gap-4">
                 {[
-                  { label: "দিন", en: "Days", value: pad(status.days) },
-                  { label: "ঘণ্টা", en: "Hours", value: pad(status.hours) },
-                  { label: "মিনিট", en: "Mins", value: pad(status.minutes) },
-                  { label: "সেকেন্ড", en: "Secs", value: pad(status.seconds) },
+                  { label: "দিন", value: pad(status.days) },
+                  { label: "ঘণ্টা", value: pad(status.hours) },
+                  { label: "মিনিট", value: pad(status.minutes) },
+                  { label: "সেকেন্ড", value: pad(status.seconds) },
                 ].map((unit) => (
                   <motion.div
-                    key={unit.en}
+                    key={unit.label}
                     whileHover={{ y: -2 }}
                     className="flex flex-col items-center justify-center rounded-xl border border-[#D6AD60]/30 bg-[#006A4E]/25 px-3 py-4 sm:px-5 sm:py-5 backdrop-blur-sm min-w-[70px] sm:min-w-[92px]"
                   >
@@ -95,9 +95,6 @@ export default function VictoryCountdown() {
                     </span>
                     <span className="mt-1 text-xs sm:text-sm font-medium text-[#D6AD60]">
                       {unit.label}
-                    </span>
-                    <span className="font-sans-en text-[10px] text-[#B9CCC4]">
-                      {unit.en}
                     </span>
                   </motion.div>
                 ))}

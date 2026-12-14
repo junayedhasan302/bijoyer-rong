@@ -83,11 +83,11 @@ export default function BangladeshMapExperience() {
   const [selected, setSelected] = useState(HISTORICAL_LOCATIONS[0]);
 
   return (
-    <section id="bangladesh-map" className="py-16 sm:py-24 bg-[var(--bg-primary)]">
+    <section id="bangladesh-map" className="scroll-mt-20 py-16 sm:py-24 bg-[var(--bg-primary)]">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl space-y-3 mb-12">
-          <span className="inline-block text-xs font-semibold uppercase tracking-[0.2em] text-[#E11D32]">
-            ঐতিহাসিক মানচিত্র • Interactive Map
+          <span className="inline-block text-xs font-semibold text-[#E11D32]">
+            মুক্তিযুদ্ধের ঐতিহাসিক মানচিত্র
           </span>
           <h2 className="font-display-bn text-3xl sm:text-4xl font-bold text-[var(--text-primary)]">
             মুক্তিযুদ্ধের ঐতিহাসিক স্থানসমূহ
