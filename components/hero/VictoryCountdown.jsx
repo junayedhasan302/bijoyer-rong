@@ -20,7 +20,7 @@ export default function VictoryCountdown() {
   return (
     <section
       id="countdown"
-      className="relative overflow-hidden border-y border-[var(--border-subtle)] bg-[var(--bg-secondary)] py-14 sm:py-16"
+      className="scroll-mt-20 relative overflow-hidden border-y border-[var(--border-subtle)] bg-[var(--bg-secondary)] py-14 sm:py-16"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="relative rounded-2xl border border-[#006A4E]/30 bg-gradient-to-br from-[#003B2D] via-[#071A15] to-[#1A0B0E] p-6 sm:p-10 text-[#FFFDF7] shadow-xl overflow-hidden">
@@ -87,7 +87,10 @@ export default function VictoryCountdown() {
                     whileHover={{ y: -2 }}
                     className="flex flex-col items-center justify-center rounded-xl border border-[#D6AD60]/30 bg-[#006A4E]/25 px-3 py-4 sm:px-5 sm:py-5 backdrop-blur-sm min-w-[70px] sm:min-w-[92px]"
                   >
-                    <span className="font-display-bn text-2xl sm:text-4xl font-bold text-[#FFFDF7] tabular-nums">
+                    <span
+                      suppressHydrationWarning
+                      className="font-display-bn text-2xl sm:text-4xl font-bold text-[#FFFDF7] tabular-nums"
+                    >
                       {unit.value}
                     </span>
                     <span className="mt-1 text-xs sm:text-sm font-medium text-[#D6AD60]">

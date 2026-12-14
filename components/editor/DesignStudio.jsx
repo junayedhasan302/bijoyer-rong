@@ -1564,10 +1564,13 @@ export default function DesignStudio() {
               width: canvasSize.width * zoom,
               height: canvasSize.height * zoom,
             }}
-            className="relative shadow-2xl ring-1 ring-white/10 shrink-0 flex items-center justify-center overflow-hidden"
+            className="relative shadow-2xl ring-1 ring-white/10 shrink-0 overflow-hidden"
           >
             <div
               style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
                 transform: `scale(${zoom})`,
                 transformOrigin: "top left",
                 width: canvasSize.width,
